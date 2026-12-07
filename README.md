@@ -1,108 +1,89 @@
-# Knowledge Graph-Enhanced Retrieval-Augmented Generation for Academic Question Answering
+# Knowledge Graph-Enhanced RAG for Academic Question Answering
 
-A curriculum-specific question answering system built for a Data Science program at the University of Milano-Bicocca.  
-The project combines **Retrieval-Augmented Generation (RAG)** with a lightweight **Knowledge Graph** to improve answer quality for academic questions based on course PDFs.
+A local question-answering system over lecture PDFs from the MSc in Data Science at the University of Milano-Bicocca (Data Semantics course project). It compares standard **Retrieval-Augmented Generation (RAG)** with a version that adds a lightweight **knowledge graph (KG)** to the prompt, and evaluates both with **blind manual scoring**.
 
-## Project Overview
+## Result in one line
 
-Large language models can answer fluently, but they may not always stay grounded in the source material.  
-This project addresses that issue by retrieving relevant lecture chunks from course PDFs and enriching them with graph-based curriculum context.
+On 20 questions, baseline RAG and KG-RAG both scored **4.40 / 5** under blind scoring. The KG added context to only **3 of 20** questions, so at its current size it gives **no measurable improvement**.
 
-The system is designed for three course areas:
+## How it works
 
-- Machine Learning
-- Data Management
-- Data Semantics
+| Step | Tool |
+|---|---|
+| Text extraction from 118 lecture PDFs | PyMuPDF |
+| 1,048 chunks (500 words, 50-word overlap) | Python |
+| Embeddings | SentenceTransformers `all-MiniLM-L6-v2` |
+| Vector search (cosine, top-5) | ChromaDB |
+| Answer generation (temperature 0) | Llama 3 via Ollama, fully local |
+| Knowledge graph | JSON index, 3 topics (Classification, RDF, NoSQL) |
 
-It compares:
+- **Baseline RAG:** question → top-5 chunks → Llama 3.
+- **KG-RAG:** the same, plus one line with the topic's course and related terms when the question names a KG topic (exact match).
 
-- **Baseline RAG**: answers based only on retrieved text chunks.
-- **KG-Enhanced RAG**: answers based on retrieved chunks plus knowledge graph context.
+| Course | PDFs | Chunks |
+|---|---|---|
+| Data Semantics | 51 | 699 |
+| Machine Learning | 50 | 266 |
+| Data Management | 17 | 83 |
+| **Total** | **118** | **1,048** |
 
-## Main Idea
+## Evaluation
 
-The goal is to support academic question answering in a curriculum setting where relations between concepts matter.  
-For example, some questions are not answered well by simple semantic search alone because they depend on connections such as:
+- 20 hand-written questions (7 ML, 6 DM, 6 DS, 1 cross-course), each answered by both systems.
+- Answers were shuffled into columns A/B (seed 42) and scored 1–5 without knowing which system wrote them.
 
-- which course teaches a topic,
-- which concepts are related,
-- and which ideas are prerequisites for others.
+| | Baseline RAG | KG-RAG |
+|---|---|---|
+| Average score | 4.40 | 4.40 |
+| Questions with KG context | – | 3 / 20 |
+| Per question | | 3 better, 13 equal, 4 worse |
 
-A lightweight knowledge graph helps add this missing structure.
+On the 17 questions without KG context, both systems received the same prompt, so their differences come from run-to-run variation of the LLM, not from the KG.
 
-## Features
+> **Note:** an earlier version of this repo reported 3.0 vs 4.0. Those scores were filled in automatically by the notebook, not judged, and have been withdrawn.
 
-- PDF ingestion from course folders.
-- Text extraction and chunking.
-- Sentence-BERT embeddings for semantic retrieval.
-- ChromaDB vector store for similarity search.
-- Lightweight JSON/RDF-style knowledge graph.
-- Baseline RAG vs KG-enhanced RAG comparison.
-- Manual evaluation on curated academic questions.
-- Visualization of results.
+## Run it locally
 
-## Project Structure
+Requirements: [Ollama](https://ollama.com) with `llama3`, and Python.
 
 ```bash
-├── data/
-│   ├── machine_learning/
-│   ├── data_management/
-│   └── data_semantics/
+ollama pull llama3
+pip install pymupdf chromadb sentence-transformers ollama pandas matplotlib tqdm jupyter
+```
+
+1. Put the lecture PDFs in `data/machine_learning/`, `data/data_management/` and `data/data_semantics/` (not included, for copyright reasons).
+2. Run `KG_RAG_Project.ipynb` once to build the index.
+3. Ask questions with `Run_KG_RAG_Locally.ipynb`, or from the terminal:
+
+```bash
+python ask.py          # KG-RAG
+python ask.py --no-kg  # baseline RAG
+```
+
+## Repository structure
+
+```
+├── KG_RAG_Project.ipynb          # full pipeline + evaluation
+├── Run_KG_RAG_Locally.ipynb      # ask questions locally
+├── ask.py                        # terminal question answering
+├── kg_files/kg_index.json        # knowledge graph (3 topics)
 ├── outputs/
-│   ├── all_chunks.json
-│   ├── evaluation_results.csv
+│   ├── evaluation_results.csv    # answers of both systems
+│   ├── blind_scoring.csv         # shuffled answers + scores
+│   ├── blind_key.csv             # which column is KG-RAG
+│   ├── evaluation_scored.csv     # final scores
 │   └── evaluation_chart.png
-├── kg_files/
-│   └── kg_index.json
-│   
-├── chroma_db/
-├── KG_RAG_Project.ipynb
-├── KG-RAG Academic QA PPT
-├── KG-RAG Academic QA Report
+├── KG-RAG_Technical_Report.pdf
+├── KG-RAG_Academic_QA.pptx
 └── README.md
 ```
 
-## Workflow
+## Limitations and future work
 
-1. Create the folder structure.
-2. Count and verify available PDF files.
-3. Extract text from lecture PDFs.
-4. Split the text into overlapping chunks.
-5. Embed chunks using Sentence-BERT.
-6. Store embeddings in ChromaDB.
-7. Build a lightweight knowledge graph.
-8. Run baseline RAG and KG-enhanced RAG.
-9. Evaluate answers manually.
-10. Visualize the comparison.
-
-## Results
-
-The evaluation showed that KG-enhanced RAG performed better overall than the baseline system on the curated curriculum questions.  
-The graph was especially helpful for relation-heavy questions, while baseline retrieval remained effective for direct factual questions.
-
-
-## Technologies Used
-
-- Python
-- PyMuPDF
-- Sentence-Transformers
-- ChromaDB
-- RDFLib
-- NetworkX
-- Matplotlib
-- Ollama / local LLM pipeline
-
-## Future Work
-
-Possible improvements include:
-
-- expanding the knowledge graph,
-- adding lexical retrieval,
-- using graph-guided reranking,
-- improving evaluation with a larger question set,
-- and testing more advanced GraphRAG strategies.
+- Small test: 20 questions, one scorer, one run per system.
+- The KG covers 3 topics and only changes the prompt, not retrieval.
+- Next steps: expand the KG to 30–50 topics, use it for query expansion or course filtering, add a correct-course hit-rate@5 metric, and add cross-course questions.
 
 ## Author
 
-Abdul Sami  
-University of Milano-Bicocca
+Abdul Sami, MSc Data Science, University of Milano-Bicocca
